@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /* The Wi-Fi link: the goggles' hotspot (ap) or a network they join (join). */
 #define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/file.h>
 #include <unistd.h>
 
 #include "net_internal.h"
@@ -24,6 +27,29 @@ static int refuse_if_taken(char *err, size_t n) {
     return 0;
 }
 
+/* The ELRS Backpack mod holds its lock while it listens with the radio, and lets go once it sees our state file say a
+ * link starts (the Backpack's src/owner.h). 0: it still holds it after handover_ms, or we are to stop. -1: it let go
+ * without giving the driver back (it crashed, or could not: the lock file still names this boot), or that cannot
+ * be told: only a lock file that is not there says the Backpack never had the radio */
+static int backpack_done(void) {
+    char p[NET_PATH_MAX];
+    sys_path(p, sizeof p, "%s/" TG_WIFI_BACKPACK_LOCK, TG_PATH_RUN);
+    int fd = open(p, O_RDONLY | O_CLOEXEC), done = 0;
+    if (fd < 0) return errno == ENOENT ? 1 : -1;
+    for (long long end = sys_ms() + TG_WIFI_HANDOVER_MS; !done;) {
+        done = flock(fd, LOCK_SH | LOCK_NB) == 0;
+        if (done || sys_ms() >= end || sys_nap(100)) break;
+    }
+    if (done) {
+        char id[64] = { 0 }, mark[64] = { 0 }, boot[NET_PATH_MAX];
+        sys_path(boot, sizeof boot, "%s", TG_WIFI_BOOT_ID);
+        const ssize_t n = read(fd, mark, sizeof mark - 1);
+        if (n < 0 || (n > 0 && (sys_read(boot, id, sizeof id) <= 0 || !strcmp(id, mark)))) done = -1;
+    }
+    close(fd);
+    return done;
+}
+
 static int bring_up(const net_cfg_t *c, net_addr_t *a, char *err, size_t n) {
     if (iface_bring(a->ifname, sizeof a->ifname, err, n)) return -1;
     snprintf(g_if, sizeof g_if, "%s", a->ifname);
@@ -43,6 +69,13 @@ int wifi_up(const net_cfg_t *c, const volatile sig_atomic_t *stop, net_addr_t *a
     daemons_stop(TG_WIFI_DOWN_MS);
     if (refuse_if_taken(err, n)) return NET_FAIL_BUSY;
     sys_stop_on(stop);
+    const int handover = backpack_done();
+    if (handover != 1) {
+        sys_stop_on(NULL);
+        net_fail(err, n, handover ? "the ELRS Backpack mod did not give the Wi-Fi driver back: switch it on and off again, or restart the goggles (nothing was touched)"
+                                  : "the ELRS Backpack mod still holds the radio: turn it off first (nothing was touched)");
+        return NET_FAIL_BACKPACK;
+    }
     int rc = bring_up(c, a, err, n);
     sys_stop_on(NULL);
     if (rc) wifi_down();

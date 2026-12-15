@@ -7,6 +7,9 @@
 #define TG_NETWORK_LOG_MAX_BYTES 65536
 #define TG_NETWORK_WEAK_DBM -70
 
+#define TG_WIFI_BACKPACK_LOCK "backpack/radio.lock"
+#define TG_WIFI_HANDOVER_MS 15000
+#define TG_WIFI_BOOT_ID "/proc/sys/kernel/random/boot_id"
 #define TG_WIFI_INTERFACE_PREFIX "wlan"
 #define TG_WIFI_MODULE_NAME "sprdwl_ng"
 #define TG_WIFI_MODULE "/system/lib/modules/sprdwl_ng.ko"

@@ -227,6 +227,7 @@ static void link_failed(int rc, const net_cfg_t *cfg, const char *err) {
         status_failed("Not connected", "Set the network name and password in the web app", 0);
     else if (rc == NET_FAIL_SETTINGS) status_failed("Check the settings", err, 0);
     else if (rc == NET_FAIL_BUSY) status_failed("DJI's Wi-Fi is on", "Turn the goggles' own Wi-Fi off first; nothing was touched", 0);
+    else if (rc == NET_FAIL_BACKPACK) status_failed("ELRS Backpack has the Wi-Fi", err, 0);
     else if (rc == NET_FAIL_JOIN) status_failed("Not connected", err, 0);
     else status_failed("Could not start", err, 0);
     state_unlink();
