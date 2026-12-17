@@ -8,6 +8,7 @@ import { linuxC } from "../../../host/testing.ts";
 import { tmpDir } from "../../../host/leftovers.ts";
 import manifest from "../mod.json" with { type: "json" };
 import contract from "../contract.json" with { type: "json" };
+import device from "../../../contract/device.json" with { type: "json" };
 
 const { after, before, test } = linuxC;
 
@@ -309,6 +310,60 @@ test("a running hostapd or wpa_supplicant is never touched: refused with its pid
     assert.match(line, new RegExp(`^rc=-3 ${comm} is already running \\(pid 321\\).*nothing was touched`), "NET_FAIL_BUSY");
     assert.deepEqual(commands(e), []);
   }
+});
+
+// the ELRS Backpack mod holds this lock while it listens, and lets go once it sees the link start
+test("up waits for the ELRS Backpack to give the radio back, and refuses while it keeps it", () => {
+  const holding = (e: Env, seconds: number) => {
+    const lock = join(e.root, device.paths.run, contract.wifi.backpack_lock);
+    mkdirSync(dirname(lock), { recursive: true });
+    const holder = spawn("flock", [lock, "sleep", String(seconds)], { stdio: "ignore" });
+    spawnSync("sleep", ["0.3"]);
+    return holder;
+  };
+  const soon = fakeRoot({ conf: "mode=hotspot\n" });
+  const released = holding(soon, 2);
+  const started = Date.now();
+  assert.match(drive(soon, "up")[0], /^rc=0/);
+  assert.ok(Date.now() - started >= 1000, "it waited");
+  released.kill();
+
+  const kept = fakeRoot({ conf: "mode=hotspot\n" });
+  const holder = holding(kept, 19);
+  const [line] = drive(kept, "up");
+  holder.kill();
+  assert.match(line, /^rc=-5 the ELRS Backpack mod still holds the radio.*nothing was touched/);
+  assert.deepEqual(commands(kept), []);
+});
+
+// the Backpack marks its lock file with the boot's id while the driver is its copy
+test("up refuses a radio the ELRS Backpack did not give back, until a reboot", () => {
+  const marked = (mark: string) => {
+    const e = fakeRoot({ conf: "mode=hotspot\n" });
+    const lock = join(e.root, device.paths.run, contract.wifi.backpack_lock);
+    const boot = join(e.root, contract.wifi.boot_id);
+    mkdirSync(dirname(lock), { recursive: true });
+    mkdirSync(dirname(boot), { recursive: true });
+    writeFileSync(boot, "this-boot\n");
+    writeFileSync(lock, mark);
+    return e;
+  };
+  const left = marked("this-boot\n");
+  assert.match(drive(left, "up")[0], /^rc=-5 the ELRS Backpack mod did not give the Wi-Fi driver back.*nothing was touched/);
+  assert.deepEqual(commands(left), []);
+  assert.match(drive(marked("an-earlier-boot\n"), "up")[0], /^rc=0 /);
+  assert.match(drive(marked(""), "up")[0], /^rc=0 /);
+
+  // what cannot be read says nothing was given back
+  const noBoot = marked("this-boot\n");
+  rmSync(join(noBoot.root, contract.wifi.boot_id));
+  assert.match(drive(noBoot, "up")[0], /^rc=-5 /);
+  const unreadable = marked("");
+  const lock = join(unreadable.root, device.paths.run, contract.wifi.backpack_lock);
+  rmSync(lock);
+  symlinkSync(lock, lock);                      // open fails, and not for want of a file
+  assert.match(drive(unreadable, "up")[0], /^rc=-5 /);
+  assert.deepEqual(commands(unreadable), []);
 });
 
 test("a zombie DJI hostapd no longer owns the radio", () => {
@@ -816,6 +871,15 @@ test("Home status: a press that brings nothing up says why and what to do, until
   const dji = fakeRoot({ conf: "mode=hotspot\n", procs: { 321: "hostapd" } });
   assert.equal(cli(dji, "toggle").code, 1);
   assert.match(statusText(dji), /^tone=red\nvalue=DJI's Wi-Fi is on\ndetail=Turn the goggles' own Wi-Fi off first; nothing was touched\n/);
+
+  const left = fakeRoot({ conf: "mode=hotspot\n" });
+  const lock = join(left.root, device.paths.run, contract.wifi.backpack_lock), boot = join(left.root, contract.wifi.boot_id);
+  mkdirSync(dirname(lock), { recursive: true });
+  mkdirSync(dirname(boot), { recursive: true });
+  writeFileSync(boot, "this-boot\n");
+  writeFileSync(lock, "this-boot\n");
+  assert.equal(cli(left, "toggle").code, 1);
+  assert.match(statusText(left), /^tone=red\nvalue=ELRS Backpack has the Wi-Fi\ndetail=the ELRS Backpack mod did not give the Wi-Fi driver back/);
 });
 
 test("the failed starter still owns its reservation when it publishes the reason", async () => {

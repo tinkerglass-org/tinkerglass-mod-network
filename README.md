@@ -70,7 +70,8 @@ press starts the last mode saved in settings, from the web panel, or with `tg ne
 A refused press keeps it. A one-shot `network up hotspot|join` runs that mode without changing the saved choice.
 A fresh install uses `hotspot`. Change the public hotspot password before switching it on. The flow for a
 network cast is Network on, then Screen Cast: Screen Cast streams over the link while it is up and
-uses USB otherwise; it never starts one.
+uses USB otherwise; it never starts one. With the ELRS Backpack mod on, switching Network on takes the radio from it,
+and it listens again once Network is off.
 
 **From 0.2.0**: `off` is not a mode any more (a stored `mode=off`, or any unknown value, reads as the hotspot, and
 `tg network --mode=off` and `tg config network mode=off` are refused: stop the link with the switch), and the band `auto` is called `both`
