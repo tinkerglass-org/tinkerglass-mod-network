@@ -19,6 +19,11 @@
   },
   "default": false,
   "maturity": "beta",
+  "assets": [
+    "LICENSE",
+    "NOTICE",
+    "THIRD-PARTY-NOTICES"
+  ],
   "capabilities": [
     "the Wi-Fi radio (loads the sprdwl driver, runs hostapd or wpa_supplicant, dnsmasq and DHCP, and refuses while DJI's own Wi-Fi is on)",
     "a process of its own that stays while the link is up, and a state file in this mod's run folder"
