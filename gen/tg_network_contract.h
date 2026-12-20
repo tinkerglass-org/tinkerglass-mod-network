@@ -8,6 +8,25 @@
 #define TG_NETWORK_WEAK_DBM -70
 #define TG_NETWORK_BAND_RESET_MARK "band-24"
 
+#define TG_MDNS_STATE_FILE "mdns.state"
+#define TG_MDNS_LOCK_FILE "mdns.lock"
+#define TG_MDNS_LOG_FILE "mdns.log"
+#define TG_MDNS_LOG_MAX_BYTES 16384
+#define TG_MDNS_GROUP "224.0.0.251"
+#define TG_MDNS_PORT 5353
+#define TG_MDNS_DOMAIN "local"
+#define TG_MDNS_DEFAULT_HOSTNAME "tinkerglass"
+#define TG_MDNS_HOSTNAME_MAX 63
+#define TG_MDNS_TTL 120
+#define TG_MDNS_LEGACY_TTL 10
+#define TG_MDNS_ANNOUNCE_COUNT 2
+#define TG_MDNS_ANNOUNCE_MS 1000
+#define TG_MDNS_TICK_MS 1000
+#define TG_MDNS_REPLY_MS 1000
+#define TG_MDNS_UNICAST_PER_S 20
+#define TG_MDNS_START_WAIT_MS 3000
+#define TG_MDNS_STOP_WAIT_MS 3000
+
 #define TG_WIFI_INTERFACE_PREFIX "wlan"
 #define TG_WIFI_MODULE_NAME "sprdwl_ng"
 #define TG_WIFI_MODULE "/system/lib/modules/sprdwl_ng.ko"

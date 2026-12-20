@@ -73,7 +73,7 @@ test("the join band does not restrict the hotspot and leaving country empty is v
 test("stored values read as the program reads them", () => {
   assert.deepEqual(fromConfig({}), DEFAULTS);
   assert.deepEqual(fromConfig({ mode: "join", ssid: "home", psk: "", channel: "20", channel_5g: "44", band: "5low", country: "JP" }),
-    { mode: "join", ssid: "home", psk: "", ap_ssid: DEFAULTS.ap_ssid, ap_psk: DEFAULTS.ap_psk, hotspot_5g: false, channel: 13, channel_5g: "44", band: "5low", country: "JP" });
+    { mode: "join", ssid: "home", psk: "", ap_ssid: DEFAULTS.ap_ssid, ap_psk: DEFAULTS.ap_psk, hotspot_5g: false, channel: 13, channel_5g: "44", band: "5low", country: "JP", hostname: DEFAULTS.hostname });
   assert.equal(fromConfig({ mode: "mesh" }).mode, "hotspot");
   assert.equal(fromConfig({ mode: "ap" }).mode, "hotspot", "ap was the stored name of the hotspot");
   assert.equal(fromConfig({ mode: "off" }).mode, "hotspot", "off was a mode until 0.3.0");
@@ -89,6 +89,16 @@ test("stored values read as the program reads them", () => {
   // an empty join name is fine while join is not the mode; the program refuses to join without one
   assert.deepEqual(problems({ ...DEFAULTS, ssid: "" }), {});
   assert.deepEqual(problems({ ...DEFAULTS, mode: "join", ssid: "" }), { ssid: "is needed to join a network" });
+});
+
+test("the mDNS name is a DNS label, empty announces nothing, and a stored bad one reads as the default", () => {
+  assert.equal(DEFAULTS.hostname, "tinkerglass");
+  for (const ok of ["tinkerglass", "Goggles-3", "a", "3d", "a".repeat(63), ""]) assert.equal(invalid("hostname", ok), null, ok);
+  for (const bad of ["-a", "a-", "a b", "a.b", "a_b", "é", "a\n", "a".repeat(64)]) assert.match(invalid("hostname", bad)!, /letters, digits or hyphens/, JSON.stringify(bad));
+  assert.equal(fromConfig({ hostname: "goggles" }).hostname, "goggles");
+  assert.equal(fromConfig({ hostname: "" }).hostname, "", "present and empty: none, as the program reads it");
+  assert.equal(fromConfig({ hostname: "not a name" }).hostname, DEFAULTS.hostname);
+  assert.deepEqual(problems({ ...DEFAULTS, hostname: "-x" }), { hostname: invalid("hostname", "-x") });
 });
 
 test("the password state", () => {

@@ -8,6 +8,27 @@
     "weak_dbm": -70,
     "band_reset_mark": "band-24"
   },
+  "mdns": {
+    "$comment": "The mDNS responder (src/mdns/*.c, program network-mdns): its state file, lock and log in the network mod's run dir (the log restarts with each start and stops growing past log_max_bytes). It answers for <hostname>.local on every interface that is up, running, multicast-capable and has an IPv4 address (IPv4 only), each with that interface's own address. ttl: seconds a peer may keep the address; announce_count announcements announce_ms apart follow a new address or name; the interfaces are rescanned every tick_ms and at once when the kernel reports a change. reply_ms: the least time between multicast replies on one interface; unicast_per_s caps the unicast replies; legacy_ttl is the ttl of a reply to a resolver that does not use port 5353 (RFC 6762 6.7). start_wait_ms and stop_wait_ms bound the program's own up and down.",
+    "state_file": "mdns.state",
+    "lock_file": "mdns.lock",
+    "log_file": "mdns.log",
+    "log_max_bytes": 16384,
+    "group": "224.0.0.251",
+    "port": 5353,
+    "domain": "local",
+    "default_hostname": "tinkerglass",
+    "hostname_max": 63,
+    "ttl": 120,
+    "legacy_ttl": 10,
+    "announce_count": 2,
+    "announce_ms": 1000,
+    "tick_ms": 1000,
+    "reply_ms": 1000,
+    "unicast_per_s": 20,
+    "start_wait_ms": 3000,
+    "stop_wait_ms": 3000
+  },
   "wifi": {
     "$comment": "The network mod's Wi-Fi link (mods/network/src/wifi*.c). The radio is the Unisoc sprdwl_ng driver (depends on cfg80211, not loaded at boot); DJI's dji_network (wms) owns the radio when its Wi-Fi is on: wifi_up refuses while a hostapd or wpa_supplicant runs and never signals DJI's processes. Control sockets in sockets_name, a directory in the network mod's run dir (DJI's /data/misc/wifi/sockets is left alone: docs/safety.md I1); udhcpc runs the network program itself as its script. board_ini is what the driver reads at load (DJI's dji_network copies a region file from /vendor/firmware there); it is only created when missing, from board_ini_source (world): the one stock path I1 allows. Interface names are discovered (interface_prefix + digits with a phy80211 entry). hostapd and wpa_supplicant run as daemon_uid (wifi) and read their config from the run dir, so those files are handed to it; they cannot write pidfiles there, so the program records the pids itself. Timeouts in ms.",
     "interface_prefix": "wlan",
