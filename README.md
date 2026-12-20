@@ -42,6 +42,7 @@ the default.
 | `channel_5g` | `36` | 5 GHz hotspot channel: `36`, `40`, `44`, `48` |
 | `band` | `24` | join scanning and association only: `both`, `5low`, `5`, `24` (below) |
 | `country` | `US` | 5 GHz hotspot country; a saved ISO country code wins, empty uses the default |
+| `hostname` | `tinkerglass` | the mDNS name, `<hostname>.local` ([mDNS](#mdns)): 1 to 63 letters, digits or hyphens, none at either end; empty announces nothing; a malformed stored value reads as the default. Applies live, to the mDNS switch only |
 
 They apply at once: while a link is up, its holder sees a change of the mode or of the settings that
 mode uses, takes the link down and runs `up` again; a link that is down
@@ -285,8 +286,46 @@ daemons, because `wifi_down()` stops every daemon recorded in the run directory 
   Retries every `wifi.dhcp_retry_ms` cannot extend the old lease; a missing, malformed or expired
   record takes the link down.
 
+## mDNS
+
+A second switch, **mDNS** (More → tinkerglass → Mods → Network, below the Network switch), makes the goggles
+answer to `<hostname>.local` (setting `hostname`, default `tinkerglass`) with their IPv4 address, so a PC reaches
+them by name instead of an address. It does not depend on the Network link: it answers on every interface that is
+up, running, multicast-capable and has an IPv4 address, whether that is the hotspot or joined Wi-Fi (`wlan0`) or
+the USB network (`rndis0`, 192.168.60.2). It is off after a boot, like the Network switch.
+
+- **IPv4 only.** It answers A (and ANY) questions with the address of the interface the question arrived on, never
+  another interface's. A question for AAAA is answered with an NSEC saying the name has no other type, so a resolver
+  does not wait for an IPv6 address; no IPv6 is announced or answered.
+- **Changes are followed.** The interfaces are rescanned every second and at once when the kernel reports a link or
+  address change (netlink): a new interface or address is announced twice, one second apart; an address that goes
+  is withdrawn (a goodbye with TTL 0) while the interface is still there. Stopping withdraws every address.
+  `hostname` is read each second: a rename withdraws the old name and announces the new one, without restarting
+  anything.
+- **A process of its own**, `mods/network/bin/network_mdns`: `toggle` (the switch), `up`, `down`, `status` and `run`
+  (foreground). Its state file `$TG_RUN_ROOT/network/mdns.state` starts with `pid` and `start` like the Network
+  state file, then `tone`, `value` (`Announcing` or `Idle` for an empty name), `hostname` and one
+  `interface=<name>\t<address>` line per interface it answers on. The log is `mdns.log` in the same folder.
+  Up and down, and the stop on SIGTERM, take the process down without leaving the state behind; a state file
+  naming a process that is not a `network_mdns` (a reused pid) is not trusted.
+- **What it does not do.** No probing or conflict resolution: a second device with the same name is not noticed.
+  No known-answer suppression (a reply a peer already has is only redundant), no service records, no queries of
+  its own. Only a sender on the interface's own subnet is answered, multicast replies are limited to one a second
+  per interface, unicast ones to 20 a second. A resolver that does not use port 5353 (`dig -p 5353 @224.0.0.251`)
+  gets a unicast reply with a TTL of 10 s.
+- **Not validated on the goggles yet.** The host test runs the responder on the loopback interface and checks the
+  packets and the lifecycle; that `rndis0` passes multicast frames on the goggles and that the session's domain may
+  open the multicast and netlink sockets is not confirmed. Without netlink the scan alone finds changes, up to a
+  second late (the log says so).
+
+The values are in `contract.json` (`mdns`).
+
 ## Tests
 
+`test/mdns.test.ts`: the packet code on hand-built packets (`test/mdns_driver.c`: questions, NSEC, QU, legacy,
+compressed and malformed input, announcements), then the program built for the host (`-DTG_MDNS_HOST_TEST`: another
+port, the loopback interface counts) on Linux: answers over UDP, the live rename, `up`/`down`/`toggle`/`status`,
+a stale state file, a taken port.
 `test/network.test.ts` (Linux and a C compiler): the program built for the host with
 `-DTG_WIFI_HOST_TEST`, a fake root (`TG_WIFI_ROOT`) and a command log (`TG_WIFI_DRY_RUN`): configs,
 command order, refusals, board ini, stale daemons, down, the command runner (exit status, timeout,
