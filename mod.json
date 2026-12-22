@@ -6,6 +6,9 @@
   "version": "0.3.2",
   "summary": "The goggles on a network: their own Wi-Fi hotspot, or a Wi-Fi network they join.",
   "description": "Brings a network link up and takes it down again, for other mods: Screen Cast streams over it. Today the link is Wi-Fi: a hotspot (the goggles host their own network, 192.168.4.1) on 2.4 or 5 GHz, or a network they join, optionally kept to one band. It loads the Unisoc driver when it is not loaded, runs hostapd and dnsmasq (hotspot) or wpa_supplicant and DHCP (join), and refuses, touching nothing, while DJI's own Wi-Fi is on. The switch at the top of its page (More → tinkerglass → Mods → Network) starts and stops it (nothing else turns it on or off), and the page says why when a link does not come up; once up it stays up until you stop it, the session ends, its daemon dies, or a joined network moves out of the band. Programs ask it through mods/network/bin/network (up, down, status, signal) and read its state file; the format is in the mod's README. The hotspot has a default password: change it.",
+  "images": [
+    "docs/screenshots/settings1.png"
+  ],
   "authors": [
     "dmitrii-galantsev"
   ],
