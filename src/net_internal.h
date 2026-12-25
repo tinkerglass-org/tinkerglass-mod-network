@@ -39,6 +39,7 @@ enum {
     NET_FAIL_SETTINGS = -2,   /* the settings cannot start a link (a missing network name, a bad password) */
     NET_FAIL_BUSY = -3,       /* DJI's Wi-Fi holds the radio: nothing was touched */
     NET_FAIL_JOIN = -4,       /* the network was not joined in time (wrong password, out of range, not on the band) */
+    NET_FAIL_BACKPACK = -5,   /* the ELRS Backpack mod has the radio, or did not give it back: nothing was touched */
 };
 
 typedef struct {
