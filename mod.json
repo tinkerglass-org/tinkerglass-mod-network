@@ -136,15 +136,16 @@
     "channel": {
       "type": "int",
       "label": "2.4 GHz channel",
-      "default": 6,
-      "min": 1,
+      "default": 0,
+      "min": 0,
       "max": 13,
       "step": 1,
       "live": true,
       "when": {
         "mode": "hotspot",
         "hotspot_5g": false
-      }
+      },
+      "help": "0: automatic, each start takes the least disturbed channel."
     },
     "channel_5g": {
       "type": "enum",

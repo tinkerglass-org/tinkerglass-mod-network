@@ -64,6 +64,15 @@ static void say(const char *fmt, ...) {
     }
 }
 
+void net_log(const char *fmt, ...) {
+    char b[512];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(b, sizeof b, fmt, ap);
+    va_end(ap);
+    say("%s", b);
+}
+
 /* never through a symlink planted in the run dir */
 static FILE *log_file(int flags) {
     char p[NET_PATH_MAX];

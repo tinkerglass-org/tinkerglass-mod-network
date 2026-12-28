@@ -21,7 +21,7 @@ typedef struct {
     cfg_source_t source;
     char ssid[64];
     char psk[96];
-    int channel;                /* ap only: channel_5g when set, else channel */
+    int channel;                /* ap only: channel_5g when set, else channel (0: automatic) */
     wifi_band_t band;
     char country[3];            /* a 5 GHz hotspot's regulatory country (hostapd country_code); "" when unset */
 } net_cfg_t;
@@ -75,8 +75,9 @@ static inline int wifi_dry_run(void) {
 static inline int wifi_dry_run(void) { return 0; }
 #endif
 
-/* net_cli.c */
+/* net_cli.c; net_log: a line in network.log (and on stderr) */
 int net_cli(int argc, char **argv);
+void net_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
 /* net_config.c: $TG_CONFIG_FILE (config/network.conf); a missing or malformed value keeps the default.
  * net_config_mode: the settings as they would be in that mode. */

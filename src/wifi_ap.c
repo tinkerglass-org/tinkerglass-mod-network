@@ -10,6 +10,98 @@
 
 #define DNSMASQ_WAIT_MS 2000
 
+/* The automatic 2.4 GHz channel. The rule was measured with a Screen Cast beside a home network 40 MHz wide (primary
+ * channel 3, second half 7): on 3 or 7 itself the two take turns (28 and 27 Mbit/s); on a channel that only overlaps
+ * the primary neither hears the other's frames, and both lose them (4 on 1, 13 on 6). */
+#define SCAN_MS 5000
+#define PICK_MAX 11             /* 12 and 13 are not allowed everywhere */
+#define FAINT_DBM (-85)         /* weaker than this, a network neither disturbs a link in the same room nor holds it up */
+
+/* The strongest network of each primary channel (one access point often has several names); second: the other
+ * 20 MHz of a 40 MHz network, or 0 */
+typedef struct { int dbm, second; } wifi_heard_t[TG_WIFI_CHANNEL_MAX + 1];
+
+static void hear(wifi_heard_t on, int ch, int second, int dbm) {
+    if (ch < 1 || ch > TG_WIFI_CHANNEL_MAX || dbm <= on[ch].dbm) return;
+    on[ch].dbm = dbm;
+    on[ch].second = second;
+}
+
+static void hear_scan(wifi_heard_t on, const char *scan) {
+    int ch = 0, second = 0, freq;
+    double dbm = FAINT_DBM;
+    for (const char *l = scan; l; l = strchr(l, '\n'), l = l ? l + 1 : NULL) {
+        if (!strncmp(l, "BSS ", 4)) {
+            hear(on, ch, second, (int)dbm);
+            ch = second = 0;
+            dbm = FAINT_DBM;
+        }
+        if (sscanf(l, " freq: %d", &freq) == 1) ch = freq_chan(freq);
+        sscanf(l, " signal: %lf", &dbm);
+        if (strstr(l, "secondary channel offset: above") == l + strspn(l, "\t *")) second = ch + 4;
+        if (strstr(l, "secondary channel offset: below") == l + strspn(l, "\t *")) second = ch - 4;
+    }
+    hear(on, ch, second, (int)dbm);
+}
+
+/* A sender `apart` channels away: on the same channel the two take turns; on the three beside it they only disturb each
+ * other, the nearest most. Four apart is 20 MHz, a channel's whole width. */
+static int disturbs(int apart) {
+    if (apart == 0) return 1;
+    return apart < 4 ? 4 - apart : 0;
+}
+
+static int channel_cost(const wifi_heard_t on, int ch) {
+    int cost = 0;
+    for (int i = 1; i <= TG_WIFI_CHANNEL_MAX; i++) {
+        const int strength = on[i].dbm - FAINT_DBM;
+        cost += 4 * strength * disturbs(abs(ch - i));
+        if (on[i].second) cost += strength * disturbs(abs(ch - on[i].second));
+    }
+    return cost;
+}
+
+/* DJI's 2.4 GHz module for its remotes, which no scan shows: it hops at 2460 to 2472 MHz (its log, measured), with or
+ * without a remote, and on 11 4 of 16 first joins failed. While its service runs it counts as a strong network on 12. */
+#define MODULE_CHANNEL 12
+#define MODULE_DBM (-30)
+static int dji_module_on(void) {
+    const char *argv[] = { TG_WIFI_GETPROP, TG_WIFI_GFSK_SERVICE, NULL };
+    char v[64] = "";
+    return sys_run_stoppable(argv, 1000, v, sizeof v) || strncmp(v, "stopped", 7);
+}
+
+/* Before hostapd: this driver finds nothing while it is an access point. Of equal channels the first here. */
+static int ap_channel(const char *ifname) {
+    static const int channels[PICK_MAX] = { 1, 6, 11, 2, 3, 4, 5, 7, 8, 9, 10 };
+    static char scan[65536];
+    wifi_heard_t on;
+    const char *argv[32] = { TG_WIFI_IW, "dev", ifname, "scan", "freq" };
+    char freqs[TG_WIFI_CHANNEL_MAX][8], err[160], costs[160] = "";
+    for (int i = 0; i <= TG_WIFI_CHANNEL_MAX; i++) {
+        on[i].dbm = FAINT_DBM;
+        on[i].second = 0;
+    }
+    for (int i = 0; i < TG_WIFI_CHANNEL_MAX; i++) {
+        snprintf(freqs[i], sizeof freqs[i], "%d", chan_freq(i + 1));
+        argv[5 + i] = freqs[i];
+    }
+    const int scanned = !iface_up(ifname, err, sizeof err) && !sys_run_stoppable(argv, SCAN_MS, scan, sizeof scan);
+    if (scanned) hear_scan(on, scan);
+    const int module = dji_module_on();
+    if (module) hear(on, MODULE_CHANNEL, 0, MODULE_DBM);
+    int best = channels[0];
+    for (int i = 0; i < PICK_MAX; i++) {
+        const int cost = channel_cost(on, channels[i]);
+        const size_t len = strlen(costs);
+        snprintf(costs + len, sizeof costs - len, " %d:%d", channels[i], cost);
+        if (cost < channel_cost(on, best)) best = channels[i];
+    }
+    net_log("wifi hotspot: channel %d, the least disturbed (%s, DJI's 2.4 GHz module %s;%s)", best,
+            scanned ? "scanned" : "the scan failed", module ? "on" : "silent", costs);
+    return best;
+}
+
 /* hostapd refuses a 5 GHz channel in the world regulatory domain the driver starts in; a country lifts that */
 static int hostapd_conf(char *buf, size_t n, const char *ifname, const char *sock, const net_cfg_t *c) {
     const char *wpa = *c->psk ? "wpa=2\nwpa_key_mgmt=WPA-PSK\nrsn_pairwise=CCMP\nwpa_passphrase=" : "";
@@ -92,8 +184,10 @@ static int check_running(const char *ifname, char *err, size_t n) {
 int ap_up(const net_cfg_t *c, net_addr_t *a, char *err, size_t n) {
     const char *ifname = a->ifname;
     char sock[NET_PATH_MAX];
+    net_cfg_t run = *c;
     sys_sockets_dir(sock, sizeof sock);
-    if (start_hostapd(c, ifname, sock, err, n) || wait_enabled(ifname, sock, err, n) || set_address(ifname, err, n) ||
+    if (!run.channel) run.channel = ap_channel(ifname);
+    if (start_hostapd(&run, ifname, sock, err, n) || wait_enabled(ifname, sock, err, n) || set_address(ifname, err, n) ||
         start_dnsmasq(ifname, err, n) || (!wifi_dry_run() && check_running(ifname, err, n)))
         return -1;
     snprintf(a->ip, sizeof a->ip, "%s", TG_WIFI_AP_ADDRESS);

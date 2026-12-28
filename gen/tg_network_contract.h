@@ -39,6 +39,9 @@
 #define TG_WIFI_MODULE_DEP "/system/lib/modules/cfg80211.ko"
 #define TG_WIFI_INSMOD "/system/bin/insmod"
 #define TG_WIFI_IP "/system/bin/ip"
+#define TG_WIFI_IW "/system/bin/iw"
+#define TG_WIFI_GETPROP "/system/bin/getprop"
+#define TG_WIFI_GFSK_SERVICE "init.svc.dji_gfsk_agent"
 #define TG_WIFI_HOSTAPD "/system/bin/hostapd"
 #define TG_WIFI_HOSTAPD_CLI "/system/bin/hostapd_cli"
 #define TG_WIFI_WPA_SUPPLICANT "/system/bin/wpa_supplicant"
@@ -65,7 +68,7 @@
 #define TG_WIFI_SIGNAL_MS 1000
 #define TG_WIFI_PROC_WIRELESS "/proc/net/wireless"
 #define TG_WIFI_PROC_ARP "/proc/net/arp"
-#define TG_WIFI_CHANNEL_MIN 1
+#define TG_WIFI_CHANNEL_MIN 0
 #define TG_WIFI_HOTSPOT_5G_CHANNEL 36
 #define TG_WIFI_FALLBACK_COUNTRY "US"
 #define TG_WIFI_CHANNEL_MAX 13

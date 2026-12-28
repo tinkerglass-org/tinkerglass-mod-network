@@ -16,7 +16,7 @@
 
 #define DEFAULT_SSID "tinkerglass"
 #define DEFAULT_PSK "tinkerglass"
-#define DEFAULT_CHANNEL 6
+#define DEFAULT_CHANNEL 0           /* ap_channel() picks one */
 static const int CHANNELS_5G[] = { 36, 40, 44, 48 };
 #define CONFIG_MAX 8192
 
@@ -132,7 +132,7 @@ int net_cfg_check(const net_cfg_t *c, char *err, size_t n) {
     if (bad_text(c->psk, 1)) return net_fail(err, n, "psk cannot contain quotes, backslashes, control or non-ASCII characters");
     if (c->mode != NET_AP) return 0;
     if (!is_5g(c->channel) && (c->channel < TG_WIFI_CHANNEL_MIN || c->channel > TG_WIFI_CHANNEL_MAX))
-        return net_fail(err, n, "channel must be %d to %d (2.4 GHz) or 36, 40, 44 or 48 (5 GHz)", TG_WIFI_CHANNEL_MIN, TG_WIFI_CHANNEL_MAX);
+        return net_fail(err, n, "channel must be %d (automatic) to %d (2.4 GHz) or 36, 40, 44 or 48 (5 GHz)", TG_WIFI_CHANNEL_MIN, TG_WIFI_CHANNEL_MAX);
     if (c->channel > 14 && !country_ok(c->country))
         return net_fail(err, n, "a 5 GHz hotspot (channel %d) needs country, the two-letter code of where you are (US, DE, JP …): the driver starts none without it",
                         c->channel);

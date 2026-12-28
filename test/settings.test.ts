@@ -33,10 +33,10 @@ test("a password is empty (open) or 8 to 63 printable ASCII characters", () => {
   assert.match(invalid("psk", "pässwört")!, /non-ASCII/);
 });
 
-test("the hotspot channel is 1 to 13 (default 6), channel_5g off or 36 to 48; the mode hotspot or join", () => {
-  assert.equal(DEFAULTS.channel, 6);
-  for (const ok of ["1", "6", "13"]) assert.equal(invalid("channel", ok), null, ok);
-  for (const bad of ["0", "14", "36", "6.5", ""]) assert.match(invalid("channel", bad)!, /must be 1 to 13/, bad);
+test("the hotspot channel is 0 (automatic, the default) to 13, channel_5g off or 36 to 48; the mode hotspot or join", () => {
+  assert.equal(DEFAULTS.channel, 0);
+  for (const ok of ["0", "1", "6", "13"]) assert.equal(invalid("channel", ok), null, ok);
+  for (const bad of ["-1", "14", "36", "6.5", ""]) assert.match(invalid("channel", bad)!, /must be 0 to 13/, bad);
   assert.deepEqual([CHANNELS_5G, DEFAULTS.channel_5g, DEFAULTS.hotspot_5g], [["36", "40", "44", "48"], "36", false]);
   for (const ok of CHANNELS_5G) assert.equal(invalid("channel_5g", ok), null, ok);
   for (const bad of ["52", "149", "6", ""]) assert.match(invalid("channel_5g", bad)!, /must be 36, 40, 44, 48/, bad);

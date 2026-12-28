@@ -7,7 +7,7 @@ Two modes, `hotspot` and `join`, shown on the goggles and in the app as **Hotspo
 (settings, the CLI, the state file and `network up hotspot|join` use the lower-case values).
 
 - **hotspot** (the default): the goggles host a WPA2 hotspot `ap_ssid` (default `tinkerglass`, password `ap_psk`, default
-  `tinkerglass`) on 2.4 GHz channel 6 by default, or 5 GHz channel 36 when **5 GHz hotspot** is on;
+  `tinkerglass`) on 2.4 GHz (the least disturbed channel) by default, or 5 GHz channel 36 when **5 GHz hotspot** is on;
   address `192.168.4.1/24`, DHCP 192.168.4.50 to .150 from
   dnsmasq. No gateway or DNS is handed out, so a PC keeps its own internet route.
 - **join**, Join: the goggles join the Wi-Fi network `ssid` (2.4 GHz by default, kept to `band`) with `psk`
@@ -38,7 +38,7 @@ the default.
 | `ap_ssid` | `tinkerglass` | `hotspot` only: the hotspot's name, same rules as `ssid` |
 | `ap_psk` | `tinkerglass` | `hotspot` only: the hotspot's password, same rules as `psk`. Not secret: the goggles' Network page shows it, for typing it on a phone |
 | `hotspot_5g` | off | `hotspot` only: turn on to use 5 GHz. A stored `channel_5g` alone does not turn it on |
-| `channel` | `6` | 2.4 GHz hotspot channel, 1 to 13 |
+| `channel` | `0` | 2.4 GHz hotspot channel, 1 to 13. `0`: automatic, below |
 | `channel_5g` | `36` | 5 GHz hotspot channel: `36`, `40`, `44`, `48` |
 | `band` | `24` | join scanning and association only: `both`, `5low`, `5`, `24` (below) |
 | `country` | `US` | 5 GHz hotspot country; a saved ISO country code wins, empty uses the default |
@@ -62,6 +62,23 @@ tg network --mode=hotspot --channel_5g=36 --country=DE
 tg network --mode=join --ssid=home --psk='example-passphrase'   # --psk= for an open network
 tg dev open network                               # the switch: starts the link, or stops it when it is up
 ```
+
+### Automatic channel
+
+With `channel` at `0` each start of the hotspot scans once (0.6 s, measured) and takes the channel from 1 to 11 with the
+lowest cost; 12 and 13 are not allowed everywhere, so only a set channel uses them. The log line names the channel, every
+cost and whether the scan worked. A running hotspot is never moved.
+
+- **On the same channel** as another network the two take turns: that costs little.
+- **1 to 3 channels beside it** neither hears the other's frames and both lose them: that costs 3 to 1 times as much, the
+  nearest most. A stronger network costs more; one weaker than -85 dBm costs nothing.
+- **The second half** of a 40 MHz network is used only now and then and counts a quarter.
+- **DJI's 2.4 GHz module** for its remotes shows in no scan. It hops at 2460 to 2472 MHz, with or without a remote, and
+  beside it 4 of 16 first joins on 11 failed. While its service runs it counts as a strong network on 12; Analog, for one,
+  puts it to sleep, and then 11 is as good as any.
+
+The rule was measured in one room with one strong network, on 1 to 11. It sees Wi-Fi only: not a drone's link, Bluetooth
+or a microwave oven.
 
 ### One switch
 

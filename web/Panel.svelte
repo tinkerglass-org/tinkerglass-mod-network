@@ -142,7 +142,7 @@
       {:else}
         <label class="small field">2.4 GHz channel
           <select id="network-channel" value={n.channel} disabled={locked} onchange={(e) => save("channel", Number(e.currentTarget.value))}>
-            {#each channels as c (c)}<option value={c}>{c}</option>{/each}
+            {#each channels as c (c)}<option value={c}>{c || "Automatic"}</option>{/each}
           </select>
           {#if refusals.channel}<span class="err">The hotspot will not start: channel {n.channel} {refusals.channel}.</span>{/if}
         </label>
