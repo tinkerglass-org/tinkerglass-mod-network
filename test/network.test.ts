@@ -172,6 +172,7 @@ test("AP: an automatic channel is the least disturbed one", () => {
   assert.equal(pick(bss(3, -28, "above") + bss(6, -74), "running"), 7, "the room it was measured in: 7 with the module on");
   assert.equal(pick(bss(3, -28, "above") + bss(6, -74)), 11, "and 11 with it silent");
   assert.equal(pick(bss(6, -40) + bss(6, -41) + bss(6, -42) + bss(1, -50) + bss(11, -39)), 1, "the names of one access point count once");
+  assert.equal(pick(bss(7, -40, "above") + bss(7, -60, "below")), 3, "two networks on one channel, their other halves on 11 and 3");
   assert.equal(pick(bss(759, -20)), 1, "5 GHz does not count");
   assert.equal(pick(null), 1, "no scan");
   assert.equal(pick(bss(1, -50), "running"), 6, "DJI's 2.4 GHz module sits at 11 and above");

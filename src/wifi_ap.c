@@ -17,14 +17,15 @@
 #define PICK_MAX 11             /* 12 and 13 are not allowed everywhere */
 #define FAINT_DBM (-85)         /* weaker than this, a network neither disturbs a link in the same room nor holds it up */
 
-/* The strongest network of each primary channel (one access point often has several names); second: the other
- * 20 MHz of a 40 MHz network, or 0 */
-typedef struct { int dbm, second; } wifi_heard_t[TG_WIFI_CHANNEL_MAX + 1];
+/* The strongest network of each primary channel (one access point often has several names), and the strongest of those
+ * 40 MHz wide whose other half is 4 channels below, above */
+typedef struct { int dbm, half[2]; } wifi_heard_t[TG_WIFI_CHANNEL_MAX + 1];
 
+/* second: where the other half is, -4, 4 or 0 */
 static void hear(wifi_heard_t on, int ch, int second, int dbm) {
-    if (ch < 1 || ch > TG_WIFI_CHANNEL_MAX || dbm <= on[ch].dbm) return;
-    on[ch].dbm = dbm;
-    on[ch].second = second;
+    if (ch < 1 || ch > TG_WIFI_CHANNEL_MAX) return;
+    if (dbm > on[ch].dbm) on[ch].dbm = dbm;
+    if (second && dbm > on[ch].half[second > 0]) on[ch].half[second > 0] = dbm;
 }
 
 static void hear_scan(wifi_heard_t on, const char *scan) {
@@ -38,8 +39,8 @@ static void hear_scan(wifi_heard_t on, const char *scan) {
         }
         if (sscanf(l, " freq: %d", &freq) == 1) ch = freq_chan(freq);
         sscanf(l, " signal: %lf", &dbm);
-        if (strstr(l, "secondary channel offset: above") == l + strspn(l, "\t *")) second = ch + 4;
-        if (strstr(l, "secondary channel offset: below") == l + strspn(l, "\t *")) second = ch - 4;
+        if (strstr(l, "secondary channel offset: above") == l + strspn(l, "\t *")) second = 4;
+        if (strstr(l, "secondary channel offset: below") == l + strspn(l, "\t *")) second = -4;
     }
     hear(on, ch, second, (int)dbm);
 }
@@ -56,7 +57,8 @@ static int channel_cost(const wifi_heard_t on, int ch) {
     for (int i = 1; i <= TG_WIFI_CHANNEL_MAX; i++) {
         const int strength = on[i].dbm - FAINT_DBM;
         cost += 4 * strength * disturbs(abs(ch - i));
-        if (on[i].second) cost += strength * disturbs(abs(ch - on[i].second));
+        cost += (on[i].half[0] - FAINT_DBM) * disturbs(abs(ch - (i - 4)));
+        cost += (on[i].half[1] - FAINT_DBM) * disturbs(abs(ch - (i + 4)));
     }
     return cost;
 }
@@ -78,10 +80,7 @@ static int ap_channel(const char *ifname) {
     wifi_heard_t on;
     const char *argv[32] = { TG_WIFI_IW, "dev", ifname, "scan", "freq" };
     char freqs[TG_WIFI_CHANNEL_MAX][8], err[160], costs[160] = "";
-    for (int i = 0; i <= TG_WIFI_CHANNEL_MAX; i++) {
-        on[i].dbm = FAINT_DBM;
-        on[i].second = 0;
-    }
+    for (int i = 0; i <= TG_WIFI_CHANNEL_MAX; i++) on[i].dbm = on[i].half[0] = on[i].half[1] = FAINT_DBM;
     for (int i = 0; i < TG_WIFI_CHANNEL_MAX; i++) {
         snprintf(freqs[i], sizeof freqs[i], "%d", chan_freq(i + 1));
         argv[5 + i] = freqs[i];

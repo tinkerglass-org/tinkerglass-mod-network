@@ -72,7 +72,8 @@ cost and whether the scan worked. A running hotspot is never moved.
 - **On the same channel** as another network the two take turns: that costs little.
 - **1 to 3 channels beside it** neither hears the other's frames and both lose them: that costs 3 to 1 times as much, the
   nearest most. A stronger network costs more; one weaker than -85 dBm costs nothing.
-- **The second half** of a 40 MHz network is used only now and then and counts a quarter.
+- **The second half** of a 40 MHz network is used only now and then and counts a quarter. Below and above a primary channel
+  the strongest one counts, whichever network it belongs to.
 - **DJI's 2.4 GHz module** for its remotes shows in no scan. It hops at 2460 to 2472 MHz, with or without a remote, and
   beside it 4 of 16 first joins on 11 failed. While its service runs it counts as a strong network on 12; Analog, for one,
   puts it to sleep, and then 11 is as good as any.
