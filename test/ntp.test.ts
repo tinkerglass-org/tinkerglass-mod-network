@@ -41,7 +41,7 @@ const uptime = () => Math.round(Number(readFileSync("/proc/uptime", "utf8").spli
 let seq = 0;
 
 /** `network ntp` on a joined link, against a server that answers as `reply` says. */
-async function ntp(reply: Reply = {}, o: { mode?: string; lease?: string; hubExit?: number } = {}) {
+async function ntp(reply: Reply = {}, o: { mode?: string; lease?: string; hubExit?: number; pressed?: boolean } = {}) {
   const root = join(TMP, `r${seq++}`), run = join(root, "run"), calls = join(root, "calls"), log = join(root, "commands");
   mkdirSync(run, { recursive: true });
   if (o.mode !== "") writeFileSync(join(run, contract.network.state_file), `state=up\nlink=wifi\nmode=${o.mode ?? "join"}\npid=${holder.pid}\nstart=${started}\ninterface=wlan0\naddress=192.168.1.50\nssid=home\nsince=1\n`);
@@ -61,13 +61,17 @@ async function ntp(reply: Reply = {}, o: { mode?: string; lease?: string; hubExi
     (reply.otherPort ? other : server).send(b.subarray(0, reply.length ?? 48), from.port, from.address);
   });
   const child = spawn(CLI, ["ntp"], { stdio: ["ignore", "ignore", "pipe"], env: { PATH: process.env.PATH, TG_WIFI_ROOT: root, TG_RUN_DIR: run, TG_WIFI_DRY_RUN: log,
-    TG_CONFIG_FILE: join(root, "none.conf"), TG_TEST_NTP_PORT: String(server.address().port), TG_TEST_HUB: HUB, TG_TEST_CALLS: calls, TG_TEST_HUB_EXIT: String(o.hubExit ?? 0) } });
+    TG_CONFIG_FILE: join(root, "none.conf"), TG_TEST_NTP_PORT: String(server.address().port), TG_TEST_HUB: HUB, TG_TEST_CALLS: calls, TG_TEST_HUB_EXIT: String(o.hubExit ?? 0), ...(o.pressed && { TG_LAUNCHED_BY: "menu" }) } });
+  let card = "";
+  const status = join(run, "status");
+  const look = setInterval(() => { if (existsSync(status)) card ||= readFileSync(status, "utf8"); }, 50);
   let said = "";
   child.stderr.on("data", (d) => (said += d));
   const [code] = await once(child, "close");
+  clearInterval(look);
   for (const s of [server, other]) s.close();
   const read = (p: string) => (existsSync(p) ? readFileSync(p, "utf8").trim().split("\n") : []);
-  return { code, said: said.trim(), calls: read(calls), commands: read(log), asked };
+  return { code, said: said.trim(), calls: read(calls), commands: read(log), asked, card, left: existsSync(status) ? readFileSync(status, "utf8") : "" };
 }
 
 test("the time goes to the platform's program with the moment it was right and no zone; the route lasts as long as the question", async () => {
@@ -122,6 +126,14 @@ test("what the platform's program answers is passed on", async () => {
   const r = await ntp({}, { hubExit: 6 });
   assert.equal(r.code, 1);
   assert.match(r.said, /^network: clock not set: the goggles are busy; nothing was sent$/);
+});
+
+test("a press on the goggles is answered on the status card for a while; one from a shell is not", async () => {
+  const [set, refused, shell] = await Promise.all([ntp({}, { pressed: true }), ntp({}, { pressed: true, mode: "" }), ntp()]);
+  assert.match(set.card, /^pid=\d+\nstart=\d+\ntone=green\nvalue=Clock set\n/);
+  assert.match(set.left, /\nshort=Joined\n/, "then the link's own card again");
+  assert.match(refused.card, /\ntone=red\nvalue=Clock not set\ndetail=join a network first /);
+  assert.deepEqual([refused.code, refused.left, shell.card], [1, "", ""]);
 });
 
 test("the manifest: a button, the SDK that has tg_clock_set_at", () => {

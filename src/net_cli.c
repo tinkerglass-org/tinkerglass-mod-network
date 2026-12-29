@@ -991,21 +991,38 @@ static int peer_ok(const char *p) {
     return n > 0 && n < 16 && strspn(p, "0123456789.") == n;
 }
 
+/* The answer to a press on the goggles, on the mod's status card for a while: the holder writes its own over it. Under our
+ * pid, so nothing is left if we die. */
+static void ntp_show(const char *tone, const char *value, const char *detail) {
+    const char *by = getenv("TG_LAUNCHED_BY");
+    if (!by || strcmp(by, "menu")) return;
+    char p[NET_PATH_MAX], self[64], text[TG_HOME_STATUS_MAX], old[TG_HOME_STATUS_MAX];
+    sys_run_path(p, sizeof p, TG_HOME_STATUS);
+    tg_status_self(self, sizeof self);
+    const int n = snprintf(text, sizeof text, "%stone=%s\nvalue=%s\ndetail=%s\nshort=Clock\n", self, tone, value, detail);
+    if (n < 0 || (size_t)n >= sizeof text) return;
+    for (int i = 0; i < TG_NTP_SHOW_MS / 200; i++) {
+        if (sys_read(p, old, sizeof old) != n || strcmp(old, text)) tg_status_store(p, text);
+        usleep(200000);
+    }
+    status_publish(0);
+}
+
 /* the clock jumps: only when asked, never on connecting */
 static int cmd_ntp(void) {
     state_t s;
-    char err[300];
+    char err[300] = "";
     log_open();
-    if (state_live(&s) != ST_UP || strcmp(s.mode, "join")) {
-        say("clock not set: join a network first (Mode: join, then the Network switch)");
-        return EXIT_FAIL;
+    if (state_live(&s) != ST_UP || strcmp(s.mode, "join"))
+        snprintf(err, sizeof err, "join a network first (Mode: join, then the Network switch)");
+    else if (!net_ntp(s.ifname, err, sizeof err)) {
+        say("clock set from the internet");
+        ntp_show("green", "Clock set", "From the internet");
+        return 0;
     }
-    if (net_ntp(s.ifname, err, sizeof err)) {
-        say("clock not set: %s", err);
-        return EXIT_FAIL;
-    }
-    say("clock set from the internet");
-    return 0;
+    say("clock not set: %s", err);
+    ntp_show("red", "Clock not set", err);
+    return EXIT_FAIL;
 }
 
 static int cmd_toggle(void) {

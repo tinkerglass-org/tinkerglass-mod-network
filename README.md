@@ -292,7 +292,7 @@ daemons, because `wifi_down()` stops every daemon recorded in the run directory 
 **Set clock** (More → tinkerglass → Mods → Network, or `network ntp`) takes the time from a public NTP server and
 sets the goggles' clock with the platform's `tg_clock_set_at` (SDK 1.10.0), which also keeps it while the goggles are
 off. NTP has no time zone, so the goggles keep theirs: set it once with `tg clock sync` or "Sync clock" in the app.
-The result is in `network.log`.
+The status card below the button says for a few seconds that the clock was set, or why not; so does `network.log`.
 
 - It needs a joined network with internet access. The hotspot has none.
 - A join adds no default route, and the goggles have no resolver. So the servers are fixed addresses
@@ -303,8 +303,8 @@ The result is in `network.log`.
 - It runs only when pressed, never on connecting: the time jumps, so not while recording or flying.
 - The Goggles 3 save the time through DJI's 2.4 GHz service. Set while that is stopped, as with Analog on, it is lost
   at the next restart unless the service runs again before.
-- **On the goggles** (one Goggles 3, fw 01.00.1600, 2026-12-28) it ran once, from a shell: over a home Wi-Fi network it
-  corrected a clock 10 minutes ahead and left no route behind. Not checked: the button on the mod's page.
+- **On the goggles** (one Goggles 3, fw 01.00.1600, 2026-12-28) over a home Wi-Fi network it corrected a
+  clock 10 minutes ahead and left no route behind, once from a shell and once with the button.
 
 ## mDNS
 

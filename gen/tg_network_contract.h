@@ -14,6 +14,7 @@
 #define TG_NTP_TIMEOUT_MS 3000
 #define TG_NTP_FLOOR_S 1798416000
 #define TG_NTP_SPAN_S 631152000
+#define TG_NTP_SHOW_MS 6000
 
 #define TG_MDNS_STATE_FILE "mdns.state"
 #define TG_MDNS_LOCK_FILE "mdns.lock"

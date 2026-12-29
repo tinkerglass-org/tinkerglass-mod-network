@@ -9,12 +9,13 @@
     "band_reset_mark": "band-24"
   },
   "ntp": {
-    "$comment": "`network ntp` (src/net_ntp.c). servers: time.cloudflare.com's anycast addresses (the goggles have no resolver), asked in order, timeout_ms each. A time before floor_s (2026-12-28) or more than span_s (20 years) after it is refused.",
+    "$comment": "`network ntp` (src/net_ntp.c). servers: time.cloudflare.com's anycast addresses (the goggles have no resolver), asked in order, timeout_ms each. A time before floor_s (2026-12-28) or more than span_s (20 years) after it is refused. The answer to a press on the goggles stays on the status card for show_ms.",
     "servers": ["162.159.200.123", "162.159.200.1"],
     "port": 123,
     "timeout_ms": 3000,
     "floor_s": 1798416000,
-    "span_s": 631152000
+    "span_s": 631152000,
+    "show_ms": 6000
   },
   "mdns": {
     "$comment": "The mDNS responder (src/mdns/*.c, program network_mdns): its state file, lock and log in the network mod's run dir (the log restarts with each start and stops growing past log_max_bytes). The hostname setting is hostname_auto by default (or when it is malformed): <hostname_prefix>-<id>, where id is the last four hex digits of the Wi-Fi MAC, read from mac_file (DJI's boot script copies it there from /cali, before the Wi-Fi driver loads); without it id is a random one kept in the mod's data folder (id_file), and an id kept there wins. It answers for <hostname>.local on every interface that is up, running, multicast-capable and has an IPv4 address (IPv4 only), each with that interface's own address. ttl: seconds a peer may keep the address; announce_count announcements announce_ms apart follow a new address or name; the interfaces are rescanned every tick_ms and at once when the kernel reports a change. reply_ms: the least time between multicast replies with the same record on one interface; unicast_per_s caps the unicast replies; the goggles also show up in DNS-SD (RFC 6763): one instance named <hostname> of the service type `service` on service_port (0: a discovery-only entry, as Apple's _device-info._tcp), with the TXT keys txtvers and id; legacy_ttl is the ttl of a reply to a resolver that does not use port 5353 (RFC 6762 6.7). start_wait_ms and stop_wait_ms bound the program's own up and down.",
