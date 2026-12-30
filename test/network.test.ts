@@ -1838,7 +1838,7 @@ test("tg: a switch with a value is refused before anything reaches the goggles",
     [["network", "--mode=hotspot", "--show-psk=false"], /--show-psk takes no value/],
     [["config", "network", "mode=hotspot", "--show-secrets=false"], /--show-secrets takes no value/],
   ] as const) {
-    const r = spawnSync(tg, args, { encoding: "utf8", timeout: 20000, env: { ...process.env, ADB: adb } });
+    const r = spawnSync(process.execPath, [tg, ...args], { encoding: "utf8", timeout: 20000, env: { ...process.env, ADB: adb } });
     assert.equal(r.status, 1, args.join(" "));
     assert.match(r.stderr + r.stdout, why);
   }
