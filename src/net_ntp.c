@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -34,6 +35,7 @@ static int reply_time(const uint8_t tx[8], const uint8_t *r, ssize_t n, long lon
     if (n < PACKET || (r[0] & 7) != 4) return net_fail(err, en, "not an NTP reply");
     if (memcmp(r + 24, tx, 8)) return net_fail(err, en, "the reply is not for this request");
     if (r[0] >> 6 == 3 || r[1] < 1 || r[1] > 15) return net_fail(err, en, "the server has no time to give");
+    if (!be32(r + 40) && !be32(r + 44)) return net_fail(err, en, "the server has no time to give");     /* 0 is no time, not one in 2036 */
     const long long got = stamp_ms(r + 32), sent = stamp_ms(r + 40);
     if (sent > (TG_NTP_FLOOR_S + (long long)TG_NTP_SPAN_S) * 1000) return net_fail(err, en, "the server's time is wrong");
     const long long held = sent - got;
@@ -66,7 +68,7 @@ static int ask(const struct sockaddr_in *to, long long *utc_ms, long long *at_ms
     return reply_time(req + 40, r, n, *at_ms - sent, utc_ms, err, en);
 }
 
-static int ask_through(const char *server, const char *router, const char *ifname, long long *utc_ms, long long *at_ms, char *err, size_t en) {
+static int ask_through(const char *server, const char *router, const char *ifname, long long *utc_ms, long long *at_ms, char *left, size_t ln, char *err, size_t en) {
     struct sockaddr_in to = { .sin_family = AF_INET, .sin_port = htons(TG_NTP_PORT) };
     inet_pton(AF_INET, server, &to.sin_addr);
 #ifdef TG_WIFI_HOST_TEST
@@ -81,19 +83,25 @@ static int ask_through(const char *server, const char *router, const char *ifnam
     const char *del[] = { TG_WIFI_IP, "route", "del", host, "via", router, "dev", ifname, NULL };
     if (sys_step("the route to the time server", add, TG_WIFI_CMD_MS, err, en)) return -1;
     const int rc = ask(&to, utc_ms, at_ms, err, en);
-    sys_step("removing that route", del, TG_WIFI_CMD_MS, NULL, 0);
+    sys_step("removing the route to the time server", del, TG_WIFI_CMD_MS, left, ln);
     return rc;
 }
 
-int net_ntp(const char *ifname, char *err, size_t en) {
+int net_ntp(const char *ifname, const volatile sig_atomic_t *stop, char *err, size_t en) {
     static const char *const servers[] = TG_NTP_SERVERS;
-    char router[INET_ADDRSTRLEN], why[160] = "";
+    char router[INET_ADDRSTRLEN], why[160] = "", left[160] = "";
     long long utc_ms = 0, at_ms = 0;
     if (join_router(ifname, router, sizeof router)) return net_fail(err, en, "the joined network has no router");
     int rc = -1;
-    for (size_t i = 0; rc && i < sizeof servers / sizeof servers[0]; i++)
-        rc = ask_through(servers[i], router, ifname, &utc_ms, &at_ms, why, sizeof why);
-    if (rc) return net_fail(err, en, "no time from the internet (%s)", why);
+    for (size_t i = 0; rc && !*stop && i < sizeof servers / sizeof servers[0]; i++)
+        rc = ask_through(servers[i], router, ifname, &utc_ms, &at_ms, left, sizeof left, why, sizeof why);
+    if (*stop) return net_fail(err, en, "stopped");
+    if (rc) return net_fail(err, en, "no time from the internet (%s%s%s)", why, *left ? "; " : "", left);
     const int set = tg_clock_set_at(utc_ms, TG_CLOCK_KEEP_ZONE, at_ms);
-    return set == TG_CLOCK_OK ? 0 : net_fail(err, en, "%s", tg_clock_strerror(set));
+    if (set != TG_CLOCK_OK) {
+        net_fail(err, en, "%s", tg_clock_strerror(set));
+        return set == TG_CLOCK_UNCONFIRMED ? 1 : -1;
+    }
+    snprintf(err, en, "%s", left);
+    return 0;
 }

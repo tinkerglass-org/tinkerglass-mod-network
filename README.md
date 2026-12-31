@@ -292,12 +292,14 @@ daemons, because `wifi_down()` stops every daemon recorded in the run directory 
 **Set clock** (More → tinkerglass → Mods → Network, or `network ntp`) takes the time from a public NTP server and
 sets the goggles' clock with the platform's `tg_clock_set_at` (SDK 1.10.0), which also keeps it while the goggles are
 off. NTP has no time zone, so the goggles keep theirs: set it once with `tg clock sync` or "Sync clock" in the app.
-The status card below the button says for a few seconds that the clock was set, or why not; so does `network.log`.
+The status card below the button says for a few seconds that the clock was set, or why not; so does `network.log`. Then the card
+is back as it was, also one that says why a network was not joined.
 
 - It needs a joined network with internet access. The hotspot has none.
 - A join adds no default route, and the goggles have no resolver. So the servers are fixed addresses
   (`ntp.servers` in `contract.json`, time.cloudflare.com's), and each gets a route of its own through the network's
-  router while it is asked. Everything else on the goggles stays offline.
+  router while it is asked, also when the command is interrupted; one that cannot be removed is reported. Everything else on the
+  goggles stays offline.
 - One request a server, checked as RFC 4330 asks: only the server's own address, the echo of 8 random bytes, a
   server that has the time, and a date from 2026-12-28 to 20 years later.
 - It runs only when pressed, never on connecting: the time jumps, so not while recording or flying.

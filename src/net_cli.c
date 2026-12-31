@@ -991,37 +991,48 @@ static int peer_ok(const char *p) {
     return n > 0 && n < 16 && strspn(p, "0123456789.") == n;
 }
 
-/* The answer to a press on the goggles, on the mod's status card for a while: the holder writes its own over it. Under our
- * pid, so nothing is left if we die. */
+/* The answer to a press on the goggles, on the mod's status card for a while: a link's holder writes its own over it. Under
+ * our pid, so nothing is left if we die. Without a link the card may say why one did not come up: that comes back, and a newer
+ * one stays. */
 static void ntp_show(const char *tone, const char *value, const char *detail) {
     const char *by = getenv("TG_LAUNCHED_BY");
     if (!by || strcmp(by, "menu")) return;
-    char p[NET_PATH_MAX], self[64], text[TG_HOME_STATUS_MAX], old[TG_HOME_STATUS_MAX];
+    char p[NET_PATH_MAX], self[64], text[TG_HOME_STATUS_MAX], old[TG_HOME_STATUS_MAX], before[TG_HOME_STATUS_MAX];
+    state_t s;
     sys_run_path(p, sizeof p, TG_HOME_STATUS);
+    const int had = sys_read(p, before, sizeof before);
     tg_status_self(self, sizeof self);
     const int n = snprintf(text, sizeof text, "%stone=%s\nvalue=%s\ndetail=%s\nshort=Clock\n", self, tone, value, detail);
     if (n < 0 || (size_t)n >= sizeof text) return;
-    for (int i = 0; i < TG_NTP_SHOW_MS / 200; i++) {
-        if (sys_read(p, old, sizeof old) != n || strcmp(old, text)) tg_status_store(p, text);
+    tg_status_store(p, text);
+    for (int i = 0; i < TG_NTP_SHOW_MS / 200 && !g_stop; i++) {
         usleep(200000);
+        if (sys_read(p, old, sizeof old) == n && !strcmp(old, text)) continue;
+        if (state_live(&s) == ST_NONE) return;
+        tg_status_store(p, text);
     }
-    status_publish(0);
+    if (state_live(&s) == ST_NONE && had > 0) tg_status_store(p, before);
+    else status_publish(0);
 }
 
 /* the clock jumps: only when asked, never on connecting */
 static int cmd_ntp(void) {
     state_t s;
     char err[300] = "";
+    int rc = -1;
     log_open();
+    install_handlers();
     if (state_live(&s) != ST_UP || strcmp(s.mode, "join"))
         snprintf(err, sizeof err, "join a network first (Mode: join, then the Network switch)");
-    else if (!net_ntp(s.ifname, err, sizeof err)) {
+    else rc = net_ntp(s.ifname, &g_stop, err, sizeof err);
+    if (rc == 0) {
         say("clock set from the internet");
+        if (*err) say("%s", err);
         ntp_show("green", "Clock set", "From the internet");
         return 0;
     }
-    say("clock not set: %s", err);
-    ntp_show("red", "Clock not set", err);
+    say("%s: %s", rc > 0 ? "clock not confirmed" : "clock not set", err);
+    if (!g_stop) ntp_show(rc > 0 ? "amber" : "red", rc > 0 ? "Check the clock" : "Clock not set", err);
     return EXIT_FAIL;
 }
 

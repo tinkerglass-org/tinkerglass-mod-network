@@ -30,7 +30,7 @@ before(() => {
   writeFileSync(HUB, '#!/bin/sh\necho "$*" >> "$TG_TEST_CALLS"\nexit "${TG_TEST_HUB_EXIT:-0}"\n', { mode: 0o755 });
 });
 
-interface Reply { first?: number; stratum?: number; echo?: boolean; atMs?: number; length?: number; otherPort?: boolean; silent?: boolean }
+interface Reply { first?: number; stratum?: number; echo?: boolean; atMs?: number; length?: number; otherPort?: boolean; silent?: boolean; noTime?: boolean }
 
 function stamp(b: Buffer, at: number, ms: number) {
   b.writeUInt32BE((Math.floor(ms / 1000) + 2208988800) % 2 ** 32, at);
@@ -41,30 +41,41 @@ const uptime = () => Math.round(Number(readFileSync("/proc/uptime", "utf8").spli
 let seq = 0;
 
 /** `network ntp` on a joined link, against a server that answers as `reply` says. */
-async function ntp(reply: Reply = {}, o: { mode?: string; lease?: string; hubExit?: number; pressed?: boolean } = {}) {
+async function ntp(reply: Reply = {}, o: { mode?: string; lease?: string; hubExit?: number; pressed?: boolean; before?: string; during?: string; routeStays?: boolean; interrupt?: boolean } = {}) {
   const root = join(TMP, `r${seq++}`), run = join(root, "run"), calls = join(root, "calls"), log = join(root, "commands");
   mkdirSync(run, { recursive: true });
   if (o.mode !== "") writeFileSync(join(run, contract.network.state_file), `state=up\nlink=wifi\nmode=${o.mode ?? "join"}\npid=${holder.pid}\nstart=${started}\ninterface=wlan0\naddress=192.168.1.50\nssid=home\nsince=1\n`);
   writeFileSync(join(run, "dhcp.lease"), o.lease ?? "wlan0 192.168.1.50 3600 1 192.168.1.1\n");
+  if (o.before) writeFileSync(join(run, "status"), o.before);
+  if (o.routeStays) {     // `ip` answers the first time, not the second
+    mkdirSync(join(root, "dry/ip.then"), { recursive: true });
+    writeFileSync(join(root, "dry/ip.then/ip.exit"), "2");
+  }
   const server = createSocket("udp4"), other = createSocket("udp4");
   await Promise.all([server, other].map((s) => new Promise<void>((r) => s.bind(0, "127.0.0.1", r))));
   let asked = 0;
   server.on("message", (req, from) => {
     asked++;
+    if (o.interrupt) child.kill("SIGINT");
     if (reply.silent) return;
     const b = Buffer.alloc(48), now = reply.atMs ?? Date.now();
     b[0] = reply.first ?? 0x24;
     b[1] = reply.stratum ?? 3;
     if (reply.echo !== false) req.copy(b, 24, 40, 48);
     stamp(b, 32, now);
-    stamp(b, 40, now);
+    if (!reply.noTime) stamp(b, 40, now);
     (reply.otherPort ? other : server).send(b.subarray(0, reply.length ?? 48), from.port, from.address);
   });
   const child = spawn(CLI, ["ntp"], { stdio: ["ignore", "ignore", "pipe"], env: { PATH: process.env.PATH, TG_WIFI_ROOT: root, TG_RUN_DIR: run, TG_WIFI_DRY_RUN: log,
     TG_CONFIG_FILE: join(root, "none.conf"), TG_TEST_NTP_PORT: String(server.address().port), TG_TEST_HUB: HUB, TG_TEST_CALLS: calls, TG_TEST_HUB_EXIT: String(o.hubExit ?? 0), ...(o.pressed && { TG_LAUNCHED_BY: "menu" }) } });
   let card = "";
   const status = join(run, "status");
-  const look = setInterval(() => { if (existsSync(status)) card ||= readFileSync(status, "utf8"); }, 50);
+  const look = setInterval(() => {
+    const now = existsSync(status) ? readFileSync(status, "utf8") : "";
+    if (card || !now || now === o.before) return;
+    card = now;
+    if (o.during) writeFileSync(status, o.during);
+  }, 50);
   let said = "";
   child.stderr.on("data", (d) => (said += d));
   const [code] = await once(child, "close");
@@ -88,7 +99,7 @@ test("the time goes to the platform's program with the moment it was right and n
 test("a reply that is no answer to this request, or has no usable time, sets nothing; every server is asked and no route stays", async () => {
   for (const [reply, why] of [
     [{ echo: false }, /not for this request/], [{ length: 47 }, /not an NTP reply/], [{ first: 0x23 }, /not an NTP reply/], [{ stratum: 0 }, /no time to give/],
-    [{ stratum: 16 }, /no time to give/], [{ first: 0xe4 }, /no time to give/], [{ atMs: Date.UTC(2020, 5, 1) }, /time is wrong/], [{ atMs: Date.UTC(2099, 0, 1) }, /time is wrong/],
+    [{ stratum: 16 }, /no time to give/], [{ first: 0xe4 }, /no time to give/], [{ noTime: true }, /no time to give/], [{ atMs: Date.UTC(2020, 5, 1) }, /time is wrong/], [{ atMs: Date.UTC(2099, 0, 1) }, /time is wrong/],
   ] as [Reply, RegExp][]) {
     const r = await ntp(reply);
     assert.equal(r.code, 1, String(why));
@@ -126,6 +137,33 @@ test("what the platform's program answers is passed on", async () => {
   const r = await ntp({}, { hubExit: 6 });
   assert.equal(r.code, 1);
   assert.match(r.said, /^network: clock not set: the goggles are busy; nothing was sent$/);
+});
+
+test("a time that was sent but not confirmed is not called unset", async () => {
+  const r = await ntp({}, { hubExit: 4, pressed: true });
+  assert.equal(r.code, 1);
+  assert.match(r.said, /^network: clock not confirmed: no confirmation; the time may be set$/);
+  assert.match(r.card, /\ntone=amber\nvalue=Check the clock\n/);
+});
+
+test("a card that says why no link came up is there again after the answer, and a newer one stays", async () => {
+  const before = "tone=red\nvalue=Not connected\ndetail=wrong password\n", during = "tone=red\nvalue=Could not start\ndetail=newer\n";
+  const [kept, newer] = await Promise.all([ntp({}, { pressed: true, mode: "", before }), ntp({}, { pressed: true, mode: "", before, during })]);
+  for (const r of [kept, newer]) assert.match(r.card, /\nvalue=Clock not set\n/);
+  assert.deepEqual([kept.left, newer.left], [before, during]);
+});
+
+test("interrupted while it waits, it removes the route and asks no other server", async () => {
+  const r = await ntp({ silent: true }, { interrupt: true });
+  assert.deepEqual([r.code, r.said, r.asked, r.calls], [1, "network: clock not set: stopped", 1, []]);
+  assert.deepEqual(r.commands.map((c) => c.split(" ")[2]), ["replace", "del"]);
+});
+
+test("a route that cannot be removed is reported; the clock is set all the same", async () => {
+  const r = await ntp({}, { routeStays: true });
+  assert.equal(r.code, 0);
+  assert.match(r.said, /^network: clock set from the internet\nnetwork: removing the route to the time server failed \(exit 2\)/);
+  assert.equal(r.calls.length, 1);
 });
 
 test("a press on the goggles is answered on the status card for a while; one from a shell is not", async () => {

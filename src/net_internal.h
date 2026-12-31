@@ -78,8 +78,9 @@ static inline int wifi_dry_run(void) { return 0; }
 /* net_cli.c */
 int net_cli(int argc, char **argv);
 
-/* net_ntp.c: sets the goggles' clock over the network joined on ifname; -1 with the reason */
-int net_ntp(const char *ifname, char *err, size_t n);
+/* net_ntp.c: sets the goggles' clock over the network joined on ifname. 0 (err: a route that could not be removed, or
+ * empty); -1 not set, 1 sent but not confirmed, both with the reason. stop ends it, without its route. */
+int net_ntp(const char *ifname, const volatile sig_atomic_t *stop, char *err, size_t n);
 
 /* net_config.c: $TG_CONFIG_FILE (config/network.conf); a missing or malformed value keeps the default.
  * net_config_mode: the settings as they would be in that mode. */
