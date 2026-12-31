@@ -1020,12 +1020,18 @@ static int cmd_ntp(void) {
     state_t s;
     char err[300] = "";
     int rc = -1;
-    log_open();
     install_handlers();
-    char p[NET_PATH_MAX];       /* held until we end: a second press would take our notice for the card to put back */
-    sys_run_path(p, sizeof p, "ntp.lock");
+    char p[NET_PATH_MAX];
+    sys_run_path(p, sizeof p, "");
+    sys_mkdirs(p, 0771);
+    log_open();
+    sys_run_path(p, sizeof p, "ntp.lock");      /* held until we end: a second press would take our notice for the card to put back */
     const int lock = open(p, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0644);
-    if (lock >= 0 && flock(lock, LOCK_EX | LOCK_NB) < 0) {
+    if (lock < 0) {
+        say("clock not set: cannot open %s: %s", p, strerror(errno));
+        return EXIT_FAIL;
+    }
+    if (flock(lock, LOCK_EX | LOCK_NB) < 0) {
         say("the clock is being set already");
         return EXIT_FAIL;
     }

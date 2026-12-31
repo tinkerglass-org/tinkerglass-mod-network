@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { createSocket } from "node:dgram";
 import { once } from "node:events";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { linuxC } from "../../../host/testing.ts";
@@ -41,12 +41,13 @@ const uptime = () => Math.round(Number(readFileSync("/proc/uptime", "utf8").spli
 let seq = 0;
 
 /** `network ntp` on a joined link, against a server that answers as `reply` says. */
-async function ntp(reply: Reply = {}, o: { mode?: string; lease?: string; hubExit?: number; pressed?: boolean; before?: string; during?: string; routeStays?: boolean; interrupt?: boolean; twice?: boolean } = {}) {
+async function ntp(reply: Reply = {}, o: { mode?: string; lease?: string; hubExit?: number; pressed?: boolean; before?: string; during?: string; routeStays?: boolean; interrupt?: boolean; twice?: boolean; lockIsLink?: boolean } = {}) {
   const root = join(TMP, `r${seq++}`), run = join(root, "run"), calls = join(root, "calls"), log = join(root, "commands");
   mkdirSync(run, { recursive: true });
   if (o.mode !== "") writeFileSync(join(run, contract.network.state_file), `state=up\nlink=wifi\nmode=${o.mode ?? "join"}\npid=${holder.pid}\nstart=${started}\ninterface=wlan0\naddress=192.168.1.50\nssid=home\nsince=1\n`);
   writeFileSync(join(run, "dhcp.lease"), o.lease ?? "wlan0 192.168.1.50 3600 1 192.168.1.1\n");
   if (o.before) writeFileSync(join(run, "status"), o.before);
+  if (o.lockIsLink) symlinkSync(join(root, "elsewhere"), join(run, "ntp.lock"));
   if (o.routeStays) {     // `ip` answers the first time, not the second
     mkdirSync(join(root, "dry/ip.then"), { recursive: true });
     writeFileSync(join(root, "dry/ip.then/ip.exit"), "2");
@@ -163,6 +164,14 @@ test("a second press while the first one's answer shows does nothing", async () 
   const r = await ntp({}, { pressed: true, mode: "", before, twice: true });
   assert.match(r.second, /the clock is being set already/);
   assert.equal(r.left, before);
+});
+
+test("without its lock it asks nothing, sets nothing and leaves the card alone", async () => {
+  const before = "tone=red\nvalue=Not connected\ndetail=wrong password\n";
+  const r = await ntp({}, { pressed: true, before, lockIsLink: true });
+  assert.equal(r.code, 1);
+  assert.match(r.said, /^network: clock not set: cannot open \S+\/ntp\.lock: Too many levels of symbolic links$/);
+  assert.deepEqual([r.asked, r.calls, r.commands, r.card, r.left], [0, [], [], "", before]);
 });
 
 test("interrupted while it waits, it removes the route and asks no other server", async () => {
