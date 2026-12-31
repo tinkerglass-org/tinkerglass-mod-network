@@ -1022,6 +1022,13 @@ static int cmd_ntp(void) {
     int rc = -1;
     log_open();
     install_handlers();
+    char p[NET_PATH_MAX];       /* held until we end: a second press would take our notice for the card to put back */
+    sys_run_path(p, sizeof p, "ntp.lock");
+    const int lock = open(p, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0644);
+    if (lock >= 0 && flock(lock, LOCK_EX | LOCK_NB) < 0) {
+        say("the clock is being set already");
+        return EXIT_FAIL;
+    }
     if (state_live(&s) != ST_UP || strcmp(s.mode, "join"))
         snprintf(err, sizeof err, "join a network first (Mode: join, then the Network switch)");
     else rc = net_ntp(s.ifname, &g_stop, err, sizeof err);

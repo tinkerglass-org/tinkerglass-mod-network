@@ -95,11 +95,11 @@ int net_ntp(const char *ifname, const volatile sig_atomic_t *stop, char *err, si
     int rc = -1;
     for (size_t i = 0; rc && !*stop && i < sizeof servers / sizeof servers[0]; i++)
         rc = ask_through(servers[i], router, ifname, &utc_ms, &at_ms, left, sizeof left, why, sizeof why);
-    if (*stop) return net_fail(err, en, "stopped");
+    if (*stop) return net_fail(err, en, "stopped%s%s", *left ? "; " : "", left);
     if (rc) return net_fail(err, en, "no time from the internet (%s%s%s)", why, *left ? "; " : "", left);
     const int set = tg_clock_set_at(utc_ms, TG_CLOCK_KEEP_ZONE, at_ms);
     if (set != TG_CLOCK_OK) {
-        net_fail(err, en, "%s", tg_clock_strerror(set));
+        net_fail(err, en, "%s%s%s", tg_clock_strerror(set), *left ? "; " : "", left);
         return set == TG_CLOCK_UNCONFIRMED ? 1 : -1;
     }
     snprintf(err, en, "%s", left);

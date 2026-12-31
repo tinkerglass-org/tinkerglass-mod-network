@@ -1,6 +1,6 @@
 // `network ntp` (src/net_ntp.c) against a local NTP server and a stand-in for core.hub's clock program.
 import assert from "node:assert/strict";
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { createSocket } from "node:dgram";
 import { once } from "node:events";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -41,7 +41,7 @@ const uptime = () => Math.round(Number(readFileSync("/proc/uptime", "utf8").spli
 let seq = 0;
 
 /** `network ntp` on a joined link, against a server that answers as `reply` says. */
-async function ntp(reply: Reply = {}, o: { mode?: string; lease?: string; hubExit?: number; pressed?: boolean; before?: string; during?: string; routeStays?: boolean; interrupt?: boolean } = {}) {
+async function ntp(reply: Reply = {}, o: { mode?: string; lease?: string; hubExit?: number; pressed?: boolean; before?: string; during?: string; routeStays?: boolean; interrupt?: boolean; twice?: boolean } = {}) {
   const root = join(TMP, `r${seq++}`), run = join(root, "run"), calls = join(root, "calls"), log = join(root, "commands");
   mkdirSync(run, { recursive: true });
   if (o.mode !== "") writeFileSync(join(run, contract.network.state_file), `state=up\nlink=wifi\nmode=${o.mode ?? "join"}\npid=${holder.pid}\nstart=${started}\ninterface=wlan0\naddress=192.168.1.50\nssid=home\nsince=1\n`);
@@ -76,13 +76,18 @@ async function ntp(reply: Reply = {}, o: { mode?: string; lease?: string; hubExi
     card = now;
     if (o.during) writeFileSync(status, o.during);
   }, 50);
+  let second = "";
+  if (o.twice) {
+    while (!card) await new Promise((r) => setTimeout(r, 20));
+    second = spawnSync(CLI, ["ntp"], { env: { PATH: process.env.PATH, TG_WIFI_ROOT: root, TG_RUN_DIR: run, TG_LAUNCHED_BY: "menu" }, encoding: "utf8" }).stderr;
+  }
   let said = "";
   child.stderr.on("data", (d) => (said += d));
   const [code] = await once(child, "close");
   clearInterval(look);
   for (const s of [server, other]) s.close();
   const read = (p: string) => (existsSync(p) ? readFileSync(p, "utf8").trim().split("\n") : []);
-  return { code, said: said.trim(), calls: read(calls), commands: read(log), asked, card, left: existsSync(status) ? readFileSync(status, "utf8") : "" };
+  return { code, second, said: said.trim(), calls: read(calls), commands: read(log), asked, card, left: existsSync(status) ? readFileSync(status, "utf8") : "" };
 }
 
 test("the time goes to the platform's program with the moment it was right and no zone; the route lasts as long as the question", async () => {
@@ -153,6 +158,13 @@ test("a card that says why no link came up is there again after the answer, and 
   assert.deepEqual([kept.left, newer.left], [before, during]);
 });
 
+test("a second press while the first one's answer shows does nothing", async () => {
+  const before = "tone=red\nvalue=Not connected\ndetail=wrong password\n";
+  const r = await ntp({}, { pressed: true, mode: "", before, twice: true });
+  assert.match(r.second, /the clock is being set already/);
+  assert.equal(r.left, before);
+});
+
 test("interrupted while it waits, it removes the route and asks no other server", async () => {
   const r = await ntp({ silent: true }, { interrupt: true });
   assert.deepEqual([r.code, r.said, r.asked, r.calls], [1, "network: clock not set: stopped", 1, []]);
@@ -164,6 +176,7 @@ test("a route that cannot be removed is reported; the clock is set all the same"
   assert.equal(r.code, 0);
   assert.match(r.said, /^network: clock set from the internet\nnetwork: removing the route to the time server failed \(exit 2\)/);
   assert.equal(r.calls.length, 1);
+  assert.match((await ntp({}, { routeStays: true, hubExit: 6 })).said, /clock not set: the goggles are busy; nothing was sent; removing the route .* failed/);
 });
 
 test("a press on the goggles is answered on the status card for a while; one from a shell is not", async () => {
